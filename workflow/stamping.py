@@ -60,13 +60,13 @@ class Signature(Task):
         return self.func.__name__
 
     def stamp(self, visitor: StampingVisitor) -> None:
-        raise NotImplementedError
+        self._apply_stamps(visitor.on_signature(self))
 
     def apply(self) -> Any:
-        raise NotImplementedError
+        return self.func(*self.args, **self.kwargs)
 
     def __iter__(self) -> Iterator[Signature]:
-        raise NotImplementedError
+        yield self
 
     def __repr__(self) -> str:
         return f"{self.name}{self.args}"
@@ -82,19 +82,27 @@ class Group(Task):
 
     def __init__(self, *tasks: Task):
         super().__init__()
-        raise NotImplementedError
+        import uuid
+        self.id = str(uuid.uuid4())
+        self.tasks = list(tasks)
 
     def stamp(self, visitor: StampingVisitor) -> None:
-        raise NotImplementedError
+        self._apply_stamps(visitor.on_group_start(self))
+        for task in self.tasks:
+            task.stamp(visitor)
+        visitor.on_group_end(self)
 
     def apply(self) -> list[Any]:
-        raise NotImplementedError
+        if "group_id" not in self.headers:
+            self.stamp(GroupIdStampingVisitor(self.id))
+        return [task.apply() for task in self.tasks]
 
     def __iter__(self) -> Iterator[Signature]:
-        raise NotImplementedError
+        for task in self.tasks:
+            yield from task
 
     def __len__(self) -> int:
-        raise NotImplementedError
+        return len(self.tasks)
 
 
 class GroupIdStampingVisitor(StampingVisitor):
@@ -103,8 +111,11 @@ class GroupIdStampingVisitor(StampingVisitor):
     def __init__(self, group_id: str):
         self.group_id = group_id
 
+    def on_group_start(self, group: Group) -> dict[str, Any]:
+        return {"group_id": self.group_id}
+
     def on_signature(self, signature: Signature) -> dict[str, Any]:
-        raise NotImplementedError
+        return {"group_id": self.group_id}
 
 
 class StampsCollector(StampingVisitor):
